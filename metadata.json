@@ -1,0 +1,6 @@
+{
+  "name": "VietQR School Pay",
+  "description": "Hệ thống quản lý đợt thu học phí và tạo mã thanh toán VietQR hàng loạt cho phụ huynh",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,38 @@
+# Fly.io configuration for VietQR School Pay
+# Docs: https://fly.io/docs/reference/configuration/
+
+app = "vietqr-school-pay"
+primary_region = "sin"
+
+[build]
+
+# Persistent volume: keeps data/database.json across deploys & restarts.
+# Create before first deploy:  fly volumes create school_data --region sin
+# If the app scales to >1 VM, switch to a real DB (the volume is single-VM only).
+[[mounts]]
+  source = "school_data"
+  destination = "/app/data"
+
+[http_service]
+  internal_port = 3000
+  force_https = true
+  auto_stop_machines = true
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [http_service.concurrency]
+    type = "requests"
+    soft_limit = 200
+    hard_limit = 250
+
+# Liveness/readiness probe against the app's health endpoint
+[[http_service.checks]]
+  interval = "30s"
+  timeout = "5s"
+  grace_period = "10s"
+  method = "GET"
+  path = "/api/health"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"
