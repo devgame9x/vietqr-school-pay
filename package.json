@@ -8,7 +8,17 @@
     "build": "vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs",
     "start": "node dist/server.cjs",
     "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "migrate": "tsx src/data/migrate.ts",
+    "migrate:up": "tsx src/data/migrate.ts up",
+    "migrate:down": "tsx src/data/migrate.ts down",
+    "migrate:reset": "tsx src/data/migrate.ts reset",
+    "migrate:status": "tsx src/data/migrate.ts status",
+    "migrate:create": "tsx src/data/migrate.ts create",
+    "db:seed": "node src/data/run-seed-sql.js",
+    "db:seed:generate": "node src/data/seed.js",
+    "db:reset": "tsx src/data/migrate.ts reset",
+    "db:wait-mysql": "node -e \"require('dotenv').config(); const m=require('mysql2/promise'); const h=process.env.DB_HOST||'localhost', p=+process.env.DB_PORT||3306; let r=0; const t=setInterval(async()=>{try{const c=await m.createConnection({host:h,port:p,user:process.env.DB_USER||'vietqr',password:process.env.DB_PASSWORD||'vietqr_password',database:process.env.DB_NAME||'vietqr_schoolpay'}); console.log('MySQL đã sẵn sàng tại '+h+':'+p); await c.end(); clearInterval(t);}catch(e){r++; if(r>30){console.log('Timeout sau 60s, MySQL chưa lên.'); process.exit(1);} process.stdout.write('.');}},2000);\""
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
@@ -21,6 +31,7 @@
     "lucide-react": "^0.546.0",
     "motion": "^12.23.24",
     "multer": "^2.2.0",
+    "mysql2": "^3.12.0",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
     "vite": "^6.2.3",

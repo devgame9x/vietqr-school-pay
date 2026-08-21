@@ -29,9 +29,16 @@ COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/package.json ./package.json
 
-# Persistent data directory (mounted as a Fly Volume in production)
+# Persistent data directory (mounted as a Fly Volume in production - only used for local JSON fallbacks)
 RUN mkdir -p /app/data
 VOLUME ["/app/data"]
+
+# Default MySQL config overrides (can be mapped via env vars at runtime)
+ENV DB_HOST=mysql \
+    DB_PORT=3306 \
+    DB_NAME=vietqr_schoolpay \
+    DB_USER=vietqr \
+    DB_PASSWORD=vietqr_password
 
 EXPOSE 3000
 

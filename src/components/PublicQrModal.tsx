@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { X, Copy, Check, ExternalLink, QrCode, Download } from 'lucide-react';
 import { Collection } from '../types';
+import { downloadImage } from '../utils/download';
 
 interface Props {
   collection: Collection;
@@ -10,6 +11,7 @@ interface Props {
 
 export const PublicQrModal: React.FC<Props> = ({ collection, isOpen, onClose }) => {
   const [copied, setCopied] = useState(false);
+  const [downloadingQr, setDownloadingQr] = useState(false);
 
   if (!isOpen) return null;
 
@@ -23,12 +25,16 @@ export const PublicQrModal: React.FC<Props> = ({ collection, isOpen, onClose }) 
     setTimeout(() => setCopied(false), 2000);
   };
 
-  const handleDownloadQr = () => {
-    const a = document.createElement('a');
-    a.href = qrUrl;
-    a.download = `QR_CongKhai_${collection.code}.png`;
-    a.target = '_blank';
-    a.click();
+  const handleDownloadQr = async () => {
+    try {
+      setDownloadingQr(true);
+      await downloadImage(qrUrl, `QR_CongKhai_${collection.code}.png`);
+    } catch (error) {
+      console.error('Không thể tải ảnh QR:', error);
+      window.alert('Không thể tải ảnh QR. Vui lòng thử lại.');
+    } finally {
+      setDownloadingQr(false);
+    }
   };
 
   return (
@@ -109,10 +115,11 @@ export const PublicQrModal: React.FC<Props> = ({ collection, isOpen, onClose }) 
             </a>
             <button
               onClick={handleDownloadQr}
+              disabled={downloadingQr}
               className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition-colors"
             >
               <Download className="w-4 h-4" />
-              Tải ảnh QR
+              {downloadingQr ? 'Đang tải...' : 'Tải ảnh QR'}
             </button>
           </div>
         </div>

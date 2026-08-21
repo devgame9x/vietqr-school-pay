@@ -235,11 +235,16 @@ export const CollectionDetailView: React.FC<Props> = ({
   const unpaidCount = students.filter(s => (!s.reconciliation_status || s.reconciliation_status === 'CHUA_NOP') && !s.is_paid).length;
   const overpaidCount = students.filter(s => s.reconciliation_status === 'NOP_THUA').length;
 
+  const normalizedSearchTerm = searchTerm.toLowerCase().trim();
+
   const filteredStudents = students.filter(s => {
+    const studentName = String(s.student_name || '').toLowerCase();
+    const studentCode = String(s.student_code || '').toLowerCase();
+    const paymentContent = String(s.payment_content || '').toLowerCase();
     const matchSearch =
-      s.student_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      s.student_code.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      s.payment_content.toLowerCase().includes(searchTerm.toLowerCase());
+      studentName.includes(normalizedSearchTerm) ||
+      studentCode.includes(normalizedSearchTerm) ||
+      paymentContent.includes(normalizedSearchTerm);
 
     if (!matchSearch) return false;
 

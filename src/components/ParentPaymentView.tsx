@@ -17,13 +17,13 @@ import {
 } from 'lucide-react';
 import { PublicCollectionInfo, PublicStudentLookupResult } from '../types';
 import { formatVND } from '../utils/vietqr';
+import { downloadImage } from '../utils/download';
 
 interface Props {
   token: string;
-  onBackToAdmin?: () => void;
 }
 
-export const ParentPaymentView: React.FC<Props> = ({ token, onBackToAdmin }) => {
+export const ParentPaymentView: React.FC<Props> = ({ token }) => {
   const [collectionInfo, setCollectionInfo] = useState<PublicCollectionInfo | null>(null);
   const [loadingCollection, setLoadingCollection] = useState(true);
   const [collectionError, setCollectionError] = useState<string | null>(null);
@@ -37,6 +37,7 @@ export const ParentPaymentView: React.FC<Props> = ({ token, onBackToAdmin }) => 
   const [copiedContent, setCopiedContent] = useState(false);
   const [copiedAccount, setCopiedAccount] = useState(false);
   const [copiedAmount, setCopiedAmount] = useState(false);
+  const [downloadingQr, setDownloadingQr] = useState(false);
 
   useEffect(() => {
     fetchCollectionInfo();
@@ -119,6 +120,22 @@ export const ParentPaymentView: React.FC<Props> = ({ token, onBackToAdmin }) => 
     setStudentCodeInput('');
   };
 
+  const handleDownloadQr = async () => {
+    if (!lookupResult) return;
+    try {
+      setDownloadingQr(true);
+      await downloadImage(
+        lookupResult.student.vietqr_link,
+        `VietQR_${lookupResult.student.student_code}.png`
+      );
+    } catch (error) {
+      console.error('Không thể tải ảnh QR:', error);
+      setLookupError('Không thể tải ảnh QR. Vui lòng thử lại.');
+    } finally {
+      setDownloadingQr(false);
+    }
+  };
+
   // Loading Collection State
   if (loadingCollection) {
     return (
@@ -144,15 +161,6 @@ export const ParentPaymentView: React.FC<Props> = ({ token, onBackToAdmin }) => 
           <p className="text-sm text-slate-600 mb-6 leading-relaxed">
             {collectionError || 'Không tìm thấy đợt thu hợp lệ.'}
           </p>
-          {onBackToAdmin && (
-            <button
-              onClick={onBackToAdmin}
-              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-xl transition-all"
-            >
-              <ArrowLeft className="w-4 h-4" />
-              Về trang Quản lý
-            </button>
-          )}
         </div>
       </div>
     );
@@ -173,15 +181,6 @@ export const ParentPaymentView: React.FC<Props> = ({ token, onBackToAdmin }) => 
           <p className="text-sm text-slate-600 mb-6 leading-relaxed">
             Đợt thu này hiện đã kết thúc hoặc tạm ngưng nhận chuyển khoản. Vui lòng liên hệ nhà trường hoặc giáo viên chủ nhiệm nếu cần trợ giúp.
           </p>
-          {onBackToAdmin && (
-            <button
-              onClick={onBackToAdmin}
-              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl transition-all"
-            >
-              <ArrowLeft className="w-4 h-4" />
-              Về trang Quản lý
-            </button>
-          )}
         </div>
       </div>
     );
@@ -201,16 +200,6 @@ export const ParentPaymentView: React.FC<Props> = ({ token, onBackToAdmin }) => 
               <p className="text-[11px] text-slate-500 font-medium">Chuẩn thanh toán VietQR Napas247</p>
             </div>
           </div>
-
-          {onBackToAdmin && (
-            <button
-              onClick={onBackToAdmin}
-              className="text-xs font-medium text-slate-600 hover:text-indigo-600 flex items-center gap-1 px-2.5 py-1.5 rounded-lg hover:bg-slate-100 transition-colors"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              Quản trị
-            </button>
-          )}
         </div>
       </header>
 
@@ -370,16 +359,14 @@ export const ParentPaymentView: React.FC<Props> = ({ token, onBackToAdmin }) => 
               </div>
 
               <div className="flex justify-center mb-2">
-                <a
-                  href={lookupResult.student.vietqr_link}
-                  target="_blank"
-                  rel="noreferrer"
-                  download={`VietQR_${lookupResult.student.student_code}.png`}
+                <button
+                  onClick={handleDownloadQr}
+                  disabled={downloadingQr}
                   className="inline-flex items-center gap-1.5 px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl transition-colors"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  Tải ảnh mã QR về máy
-                </a>
+                  {downloadingQr ? 'Đang tải...' : 'Tải ảnh mã QR về máy'}
+                </button>
               </div>
             </div>
 

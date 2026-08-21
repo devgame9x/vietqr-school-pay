@@ -19,8 +19,6 @@ interface Props {
 }
 
 export const SettingsView: React.FC<Props> = ({ onResetDemo }) => {
-  const [resetLoading, setResetLoading] = useState(false);
-  const [resetSuccess, setResetSuccess] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
   // Backup / restore
@@ -52,49 +50,47 @@ export const SettingsView: React.FC<Props> = ({ onResetDemo }) => {
       setActionError(null);
       setBackupSuccess(null);
 
-      const res = await fetch('/api/backup/import', {
-        method: 'POST',
-        body: formData,
-      });
-      const data = await res.json();
-
-      if (res.ok && data.success) {
-        setBackupSuccess(
-          `Khôi phục thành công: ${data.stats.collections} đợt thu, ${data.stats.students} học sinh, ${data.stats.reconciliations} phiên đối soát.`
+      let res: Response;
+      try {
+        res = await fetch('/api/backup/import', { method: 'POST', body: formData });
+      } catch (networkErr: any) {
+        const sizeMB = file.size / 1024 / 1024;
+        setActionError(
+          `Lỗi MẠNG khi gửi file backup. ` +
+          `(${networkErr?.message || 'Kết nối bị ngắt'})\n` +
+          (sizeMB > 10 ? `File của bạn ${sizeMB.toFixed(2)} MB lớn hơn bình thường (backup thường < 1 MB).\n` : '') +
+          `Vui lòng kiểm tra:\n` +
+          `1. Server đang chạy (trang có truy cập được không?)\n` +
+          `2. Kết nối mạng ổn định\n` +
+          `3. Không có tường lửa chặn port`
         );
-        onResetDemo(); // reuse parent refresh callback to reload admin data
-      } else {
-        setActionError(data.error || 'Không thể khôi phục dữ liệu từ file backup.');
+        return;
       }
-    } catch (err) {
-      setActionError('Không thể khôi phục dữ liệu. Lỗi mạng hoặc file quá lớn.');
+
+      let data: any = null;
+      let rawText = '';
+      try {
+        rawText = await res.text();
+        try { data = JSON.parse(rawText); } catch { /* non-JSON response */ }
+      } catch { /* cannot read body */ }
+
+      if (res.ok && data && data.success) {
+        const stats = data.stats || {};
+        setBackupSuccess(
+          `Khôi phục thành công: ${stats.collections || 0} đợt thu, ${stats.students || 0} học sinh, ` +
+          `${stats.reconciliations || 0} phiên đối soát, ${stats.bank_transactions || 0} giao dịch ngân hàng, ${stats.payment_matches || 0} bản đối chiếu.`
+        );
+        onResetDemo();
+      } else {
+        const userMsg = data?.error || rawText.slice(0, 300) || 'Không thể khôi phục dữ liệu từ file backup.';
+        const tip = data?.tip ? `\n💡 Gợi ý: ${data.tip}` : '';
+        const detail = data?.detail && data.detail !== userMsg ? `\nChi tiết (dev): ${data.detail}` : '';
+        const code = data?.code ? `\nMã lỗi: ${data.code}` : '';
+        setActionError(`${userMsg}${tip}${code}${detail}`);
+      }
     } finally {
       setImportLoading(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
-    }
-  };
-
-  const handleReset = async () => {
-    if (!confirm('Bạn có chắc muốn khôi phục dữ liệu mẫu ban đầu? Các đợt thu mới thêm sẽ được làm mới.')) {
-      return;
-    }
-
-    try {
-      setResetLoading(true);
-      setActionError(null);
-      const res = await fetch('/api/reset-demo', { method: 'POST' });
-      if (res.ok) {
-        onResetDemo();
-        setResetSuccess(true);
-        setTimeout(() => setResetSuccess(false), 3000);
-      } else {
-        const data = await res.json().catch(() => null);
-        setActionError(data?.error || 'Không thể khôi phục dữ liệu demo.');
-      }
-    } catch (err) {
-      setActionError('Không thể khôi phục dữ liệu demo. Lỗi mạng.');
-    } finally {
-      setResetLoading(false);
     }
   };
 
@@ -103,7 +99,7 @@ export const SettingsView: React.FC<Props> = ({ onResetDemo }) => {
       {actionError && (
         <div className="flex items-start gap-2 bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-xl text-xs">
           <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
-          <span className="flex-1">{actionError}</span>
+          <div className="flex-1 whitespace-pre-wrap">{actionError}</div>
           <button
             onClick={() => setActionError(null)}
             className="text-red-500 hover:text-red-700 cursor-pointer shrink-0"
@@ -117,7 +113,7 @@ export const SettingsView: React.FC<Props> = ({ onResetDemo }) => {
       <div className="pb-4 border-b border-slate-200">
         <h1 className="text-xl font-bold text-slate-900">Cài Đặt &amp; Hướng Dẫn Hệ Thống</h1>
         <p className="text-xs text-slate-500 mt-0.5">
-          Quản lý cấu hình tài khoản VietQR, khôi phục dữ liệu kiểm thử và tài liệu hướng dẫn
+          Quản lý cấu hình tài khoản VietQR, sao lưu dữ liệu và tài liệu hướng dẫn
         </p>
       </div>
 
@@ -130,7 +126,7 @@ export const SettingsView: React.FC<Props> = ({ onResetDemo }) => {
           <div>
             <h3 className="text-sm font-bold text-slate-900">Sao lưu &amp; Khôi phục dữ liệu</h3>
             <p className="text-xs text-slate-500">
-              Toàn bộ dữ liệu nằm trong file <span className="font-mono text-indigo-700">data/database.json</span> trên máy chủ (không đưa lên Git)
+              Dữ liệu được lưu trong MySQL (container Docker <span className="font-mono text-indigo-700">vietqr_schoolpay_mysql</span>). File backup (.json) dùng để di chuyển giữa các server.
             </p>
           </div>
         </div>
@@ -186,39 +182,6 @@ export const SettingsView: React.FC<Props> = ({ onResetDemo }) => {
           <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800 flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
             <span>{backupSuccess}</span>
-          </div>
-        )}
-      </div>
-
-      {/* Demo Reset Card */}
-      <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-2xs space-y-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
-              <RefreshCw className="w-5 h-5" />
-            </div>
-            <div>
-              <h3 className="text-sm font-bold text-slate-900">Khôi phục dữ liệu mẫu (Demo Data)</h3>
-              <p className="text-xs text-slate-500">
-                Tải lại bộ dữ liệu đợt thu "Quỹ lớp Tháng 9" và "Tiền tham quan" để kiểm thử nhanh các tính năng
-              </p>
-            </div>
-          </div>
-
-          <button
-            onClick={handleReset}
-            disabled={resetLoading}
-            className="px-4 py-2 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold rounded-xl transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${resetLoading ? 'animate-spin' : ''}`} />
-            <span>{resetLoading ? 'Đang khôi phục...' : 'Khôi phục Demo'}</span>
-          </button>
-        </div>
-
-        {resetSuccess && (
-          <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800 flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-            <span>Đã khôi phục thành công toàn bộ dữ liệu mẫu ban đầu!</span>
           </div>
         )}
       </div>

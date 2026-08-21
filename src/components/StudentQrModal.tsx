@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { X, Copy, Check, Download, QrCode } from 'lucide-react';
 import { Student, Collection } from '../types';
 import { formatVND } from '../utils/vietqr';
+import { downloadImage } from '../utils/download';
 
 interface Props {
   student: Student | null;
@@ -12,6 +13,7 @@ interface Props {
 
 export const StudentQrModal: React.FC<Props> = ({ student, collection, isOpen, onClose }) => {
   const [copiedContent, setCopiedContent] = useState(false);
+  const [downloadingQr, setDownloadingQr] = useState(false);
 
   if (!isOpen || !student) return null;
 
@@ -19,6 +21,18 @@ export const StudentQrModal: React.FC<Props> = ({ student, collection, isOpen, o
     navigator.clipboard.writeText(student.payment_content);
     setCopiedContent(true);
     setTimeout(() => setCopiedContent(false), 2000);
+  };
+
+  const handleDownloadQr = async () => {
+    try {
+      setDownloadingQr(true);
+      await downloadImage(student.vietqr_link, `VietQR_${student.student_code}.png`);
+    } catch (error) {
+      console.error('Không thể tải ảnh QR:', error);
+      window.alert('Không thể tải ảnh QR. Vui lòng thử lại.');
+    } finally {
+      setDownloadingQr(false);
+    }
   };
 
   return (
@@ -88,16 +102,14 @@ export const StudentQrModal: React.FC<Props> = ({ student, collection, isOpen, o
           </div>
 
           <div className="grid grid-cols-2 gap-2">
-            <a
-              href={student.vietqr_link}
-              target="_blank"
-              rel="noreferrer"
-              download={`VietQR_${student.student_code}.png`}
+            <button
+              onClick={handleDownloadQr}
+              disabled={downloadingQr}
               className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 transition-colors"
             >
               <Download className="w-3.5 h-3.5" />
-              Tải ảnh QR
-            </a>
+              {downloadingQr ? 'Đang tải...' : 'Tải ảnh QR'}
+            </button>
             <button
               onClick={onClose}
               className="py-2 px-3 rounded-xl bg-slate-100 text-slate-700 text-xs font-semibold hover:bg-slate-200 transition-colors"
