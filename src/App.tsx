@@ -15,16 +15,29 @@ const ADMIN_UNLOCK_STORAGE_KEY = 'vietqr-admin-unlocked';
 const configuredAdminPassword = import.meta.env.VITE_ADMIN_PASSWORD?.trim() ?? '';
 const requiresAdminPassword = configuredAdminPassword.length > 0;
 
+const getAdminUnlockMarker = (password: string) => {
+  let hash = 5381;
+  for (let i = 0; i < password.length; i += 1) {
+    hash = (hash * 33) ^ password.charCodeAt(i);
+  }
+  return `v1:${(hash >>> 0).toString(36)}`;
+};
+
+const isAdminSessionUnlocked = () => {
+  if (!requiresAdminPassword) {
+    return true;
+  }
+
+  return (
+    window.sessionStorage.getItem(ADMIN_UNLOCK_STORAGE_KEY) ===
+    getAdminUnlockMarker(configuredAdminPassword)
+  );
+};
+
 export default function App() {
   // Check if current URL path is a parent payment link (e.g. /pay/8H3K92)
   const [parentToken, setParentToken] = useState<string | null>(null);
-  const [isAdminUnlocked, setIsAdminUnlocked] = useState(() => {
-    if (!requiresAdminPassword) {
-      return true;
-    }
-
-    return window.sessionStorage.getItem(ADMIN_UNLOCK_STORAGE_KEY) === 'true';
-  });
+  const [isAdminUnlocked, setIsAdminUnlocked] = useState(() => isAdminSessionUnlocked());
   const [adminPasswordInput, setAdminPasswordInput] = useState('');
   const [adminPasswordError, setAdminPasswordError] = useState('');
 
@@ -57,6 +70,10 @@ export default function App() {
     handleUrlChange();
     window.addEventListener('popstate', handleUrlChange);
     return () => window.removeEventListener('popstate', handleUrlChange);
+  }, []);
+
+  useEffect(() => {
+    setIsAdminUnlocked(isAdminSessionUnlocked());
   }, []);
 
   // Fetch initial data
@@ -125,7 +142,10 @@ export default function App() {
     event.preventDefault();
 
     if (adminPasswordInput === configuredAdminPassword) {
-      window.sessionStorage.setItem(ADMIN_UNLOCK_STORAGE_KEY, 'true');
+      window.sessionStorage.setItem(
+        ADMIN_UNLOCK_STORAGE_KEY,
+        getAdminUnlockMarker(configuredAdminPassword),
+      );
       setIsAdminUnlocked(true);
       setAdminPasswordError('');
       setAdminPasswordInput('');
