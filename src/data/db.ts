@@ -123,6 +123,64 @@ export function toMysqlDatetime(value?: string | Date | null): string | undefine
   ].join('-') + ` ${pad2(date.getHours())}:${pad2(date.getMinutes())}:${pad2(date.getSeconds())}`;
 }
 
+/**
+ * Chuẩn hóa ngày về YYYY-MM-DD cho cột DATE của MySQL.
+ * Hỗ trợ DD/MM/YYYY, DD-MM-YYYY, DD.MM.YYYY, YYYY-MM-DD (kèm giờ), MM/DD/YYYY,
+ * số serial Excel và epoch milliseconds. Trả về undefined nếu không parse được.
+ */
+export function toMysqlDate(value?: string | number | Date | null): string | undefined {
+  if (value === null || value === undefined) return undefined;
+
+  if (value instanceof Date) {
+    return isNaN(value.getTime())
+      ? undefined
+      : `${value.getFullYear()}-${pad2(value.getMonth() + 1)}-${pad2(value.getDate())}`;
+  }
+
+  if (typeof value === 'number') {
+    if (value >= 1e12) return toMysqlDate(new Date(value)); // epoch milliseconds
+    if (value >= 1 && value < 100000) {
+      // Excel serial date (ngày gốc 1900-01-00); serial 25569 = 1970-01-01
+      const d = new Date(Math.round((value - 25569) * 86400000));
+      return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`;
+    }
+    return undefined;
+  }
+
+  const s = String(value).trim();
+  if (!s) return undefined;
+
+  const validIso = (iso: string): string | undefined => {
+    // Loại ngày không tồn tại (vd: 31/02/2026 -> 2026-02-31) mà MySQL vẫn sẽ từ chối
+    const check = new Date(`${iso}T00:00:00Z`);
+    const [y, m, d] = iso.split('-').map(Number);
+    if (isNaN(check.getTime()) || check.getUTCFullYear() !== y || check.getUTCMonth() + 1 !== m || check.getUTCDate() !== d) {
+      return undefined;
+    }
+    return iso;
+  };
+
+  // YYYY-MM-DD / YYYY/MM/DD / YYYY.MM.DD, có thể kèm giờ phía sau
+  let m = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
+  if (m) return validIso(`${m[1]}-${pad2(Number(m[2]))}-${pad2(Number(m[3]))}`);
+
+  // DD/MM/YYYY (chuẩn sao kê Việt Nam), có thể kèm giờ phía sau
+  m = s.match(/^(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{4})/);
+  if (m) {
+    let day = Number(m[1]);
+    let month = Number(m[2]);
+    if (month > 12 && day <= 12) [day, month] = [month, day]; // lại là MM/DD/YYYY
+    if (month < 1 || month > 12 || day < 1 || day > 31) return undefined;
+    return validIso(`${m[3]}-${pad2(month)}-${pad2(day)}`);
+  }
+
+  // Định dạng khác mà JS hiểu được (vd: "Aug 21, 2026")
+  const d = new Date(s);
+  return isNaN(d.getTime())
+    ? undefined
+    : `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+
 
 export async function initializeDatabase(): Promise<void> {
   if (initialized) return;
@@ -436,7 +494,7 @@ export async function insertBankTransactions(txs: BankTransaction[]): Promise<vo
           tx.id,
           tx.reconciliation_id || null,
           tx.collection_id,
-          tx.transaction_date,
+          toMysqlDate(tx.transaction_date) || new Date().toISOString().slice(0, 10),
           tx.description,
           tx.amount,
           tx.sender_name || null,

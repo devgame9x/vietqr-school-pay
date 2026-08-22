@@ -32,6 +32,7 @@ import {
   insertPaymentMatches,
   getConnection,
   toMysqlDatetime,
+  toMysqlDate,
 } from './src/data/db';
 import { Collection, Student, BankTransaction, Reconciliation, PaymentMatch, ReconciliationResultItem } from './src/types';
 import { generateTransferContent, generateVietQrQuickLink, generatePublicToken } from './src/utils/vietqr';
@@ -323,6 +324,7 @@ app.post('/api/backup/import', upload.single('backup'), async (req, res) => {
     const normalizedTx: BankTransaction[] = (parsed.bank_transactions || []).map((t: any, idx: number): BankTransaction => {
       if (!t.id) t.id = `tx_bak_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`;
       t.created_at = toMysqlDatetime(t.created_at) || toMysqlDatetime(new Date().toISOString())!;
+      t.transaction_date = toMysqlDate(t.transaction_date) || new Date().toISOString().slice(0, 10);
       t.amount = Number(t.amount) || 0;
       if (t.is_manual_match === undefined) t.is_manual_match = false;
       if (t.is_suspicious === undefined) t.is_suspicious = false;
@@ -1087,7 +1089,7 @@ app.post('/api/collections/:id/reconcile', async (req, res) => {
         id: txId,
         reconciliation_id: reconciliationId,
         collection_id: id,
-        transaction_date: String(tx.transaction_date || tx.date || new Date().toISOString().slice(0, 10)).trim(),
+        transaction_date: toMysqlDate(tx.transaction_date || tx.date) || new Date().toISOString().slice(0, 10),
         description: String(tx.description || tx.content || '').trim(),
         amount: Math.abs(amount),
         sender_name: tx.sender_name ? String(tx.sender_name).trim() : undefined,
