@@ -627,6 +627,21 @@ app.post('/api/collections', async (req, res) => {
 
     const insertedStudents: Student[] = [];
     if (Array.isArray(students) && students.length > 0) {
+      // Mã học sinh chỉ cần unique trong phạm vi 1 đợt thu (không phân biệt hoa/thường)
+      const seenCodes = new Set<string>();
+      const duplicateCodes: string[] = [];
+      for (const s of students) {
+        const code = String(s.student_code || '').trim().toUpperCase();
+        if (!code) continue;
+        if (seenCodes.has(code) && !duplicateCodes.includes(code)) duplicateCodes.push(code);
+        seenCodes.add(code);
+      }
+      if (duplicateCodes.length > 0) {
+        return res.status(400).json({
+          error: `Mã học sinh bị trùng lặp trong danh sách: ${duplicateCodes.join(', ')}.`,
+        });
+      }
+
       students.forEach((s: any, idx: number) => {
         const studentCode = String(s.student_code || '').trim().toUpperCase();
         const paymentCode = String(s.payment_code || newCollection.code).trim().toUpperCase();
@@ -803,9 +818,31 @@ app.post('/api/collections/:id/students', async (req, res) => {
     return res.status(400).json({ error: 'Danh sách học sinh không hợp lệ hoặc trống.' });
   }
 
+  // Mã học sinh chỉ cần unique trong phạm vi 1 đợt thu (không phân biệt hoa/thường)
+  if (!replace) {
+    const existingStudents = await getStudentsByCollection(id);
+    const existingCodes = new Set(existingStudents.map(s => String(s.student_code || '').toUpperCase()));
+    const seenCodes = new Set<string>();
+    const duplicateCodes: string[] = [];
+    for (const s of students) {
+      const code = String(s.student_code || '').trim().toUpperCase();
+      if (!code) continue;
+      if (existingCodes.has(code) || seenCodes.has(code)) {
+        if (!duplicateCodes.includes(code)) duplicateCodes.push(code);
+      }
+      seenCodes.add(code);
+    }
+    if (duplicateCodes.length > 0) {
+      return res.status(400).json({
+        error: `Mã học sinh đã tồn tại trong đợt thu này: ${duplicateCodes.join(', ')}. Mã học sinh chỉ cần unique trong 1 đợt thu — vui lòng dùng mã khác hoặc xóa học sinh cũ trước.`,
+      });
+    }
+  }
+
   const added: Student[] = [];
   students.forEach((s: any, idx: number) => {
     const studentCode = String(s.student_code || '').trim().toUpperCase();
+    // Mã thu tiền độc lập với mã đợt thu; mặc định theo mã đợt nếu không nhập
     const paymentCode = String(s.payment_code || collection.code).trim().toUpperCase();
     const studentName = String(s.student_name || '').trim();
     const amount = Number(s.amount) || 0;
@@ -836,12 +873,134 @@ app.post('/api/collections/:id/students', async (req, res) => {
     });
   });
 
-  if (replace) {
-    await replaceStudentsByCollection(id, added);
-  } else {
-    for (const stu of added) await insertStudent(stu);
+  try {
+    if (replace) {
+      await replaceStudentsByCollection(id, added);
+    } else {
+      for (const stu of added) await insertStudent(stu);
+    }
+  } catch (err: any) {
+    if (err?.code === 'ER_DUP_ENTRY') {
+      return res.status(400).json({ error: 'Có mã học sinh bị trùng trong đợt thu này. Vui lòng kiểm tra lại danh sách.' });
+    }
+    console.error('[API] Error adding students:', err);
+    return res.status(500).json({ error: err.message || 'Lỗi server khi thêm học sinh' });
   }
   res.json({ success: true, count: added.length, students: added });
+});
+
+app.patch('/api/collections/:id/students/:studentId', async (req, res) => {
+  try {
+    const { id, studentId } = req.params;
+    const collection = await getCollectionById(id);
+    if (!collection) return res.status(404).json({ error: 'Không tìm thấy đợt thu' });
+
+    const students = await getStudentsByCollection(id);
+    const student = students.find(s => s.id === studentId);
+    if (!student) return res.status(404).json({ error: 'Không tìm thấy học sinh' });
+
+    const { student_name, student_code, payment_code, amount, paid_amount } = req.body;
+
+    // Chế độ sửa thông tin học sinh — CHỈ cho phép với học sinh CHƯA NỘP tiền
+    if (student_name !== undefined || student_code !== undefined || payment_code !== undefined || amount !== undefined) {
+      const hasPaid =
+        student.is_paid === true ||
+        (student.paid_amount || 0) > 0 ||
+        (!!student.reconciliation_status && student.reconciliation_status !== 'CHUA_NOP');
+      if (hasPaid) {
+        return res.status(400).json({
+          error: 'Học sinh này đã nộp tiền (đủ/thiếu/thừa) nên không được sửa thông tin. Chỉ sửa được học sinh chưa nộp.',
+        });
+      }
+
+      const newName = student_name !== undefined ? String(student_name).trim() : student.student_name;
+      const newCode = student_code !== undefined ? String(student_code).trim().toUpperCase() : student.student_code;
+      const newPayCode = payment_code !== undefined ? String(payment_code).trim().toUpperCase() : student.payment_code;
+      const newAmount = amount !== undefined ? Number(amount) : Number(student.amount);
+
+      if (!newName || !newCode || !newPayCode) {
+        return res.status(400).json({ error: 'Tên học sinh, mã học sinh và mã thu tiền không được để trống.' });
+      }
+      if (isNaN(newAmount) || newAmount <= 0) {
+        return res.status(400).json({ error: 'Số tiền không hợp lệ. Phải là số lớn hơn 0.' });
+      }
+
+      // Mã học sinh unique trong phạm vi đợt thu (bỏ chính học sinh đang sửa)
+      const dup = students.find(
+        s => s.id !== studentId && String(s.student_code || '').toUpperCase() === newCode.toUpperCase()
+      );
+      if (dup) {
+        return res.status(400).json({ error: `Mã học sinh "${newCode}" đã tồn tại trong đợt thu này.` });
+      }
+
+      // Nội dung chuyển khoản = [Mã HS]-[Mã thu], mã thu độc lập với mã đợt thu
+      const transferContent = generateTransferContent(newCode, newPayCode);
+      const vietqrLink = generateVietQrQuickLink({
+        bankCode: collection.bank_code,
+        bankAccount: collection.bank_account,
+        accountName: collection.account_name,
+        amount: newAmount,
+        transferContent,
+        template: 'compact2',
+      });
+
+      await updateStudent(studentId, {
+        student_name: newName,
+        student_code: newCode,
+        payment_code: newPayCode,
+        amount: newAmount,
+        payment_content: transferContent,
+        vietqr_link: vietqrLink,
+        paid_amount: 0,
+        missing_amount: newAmount,
+        overpaid_amount: 0,
+      });
+
+      const updated = (await getStudentsByCollection(id)).find(s => s.id === studentId);
+      return res.json({ success: true, student: updated });
+    }
+
+    // Ghi nhận số tiền đã nộp — tự suy trạng thái: Chưa nộp / Nộp thiếu / Đã nộp đủ / Nộp thừa
+    if (paid_amount !== undefined) {
+      const paid = Math.max(0, Math.round(Number(paid_amount) || 0));
+      const required = Number(student.amount) || 0;
+
+      let status: Student['reconciliation_status'];
+      let missing = 0;
+      let overpaid = 0;
+      if (paid <= 0) {
+        status = 'CHUA_NOP';
+        missing = required;
+      } else if (paid < required) {
+        status = 'NOP_THIEU';
+        missing = required - paid;
+      } else if (paid === required) {
+        status = 'DA_NOP_DU';
+      } else {
+        status = 'NOP_THUA';
+        overpaid = paid - required;
+      }
+
+      await updateStudent(studentId, {
+        is_paid: status === 'DA_NOP_DU' || status === 'NOP_THUA',
+        paid_at: paid > 0 ? (student.paid_at || new Date().toISOString()) : null,
+        reconciliation_status: status,
+        paid_amount: paid,
+        missing_amount: missing,
+        overpaid_amount: overpaid,
+      });
+      const updated = (await getStudentsByCollection(id)).find(s => s.id === studentId);
+      return res.json({ success: true, student: updated });
+    }
+
+    return res.status(400).json({ error: 'Không có trường nào để cập nhật.' });
+  } catch (err: any) {
+    if (err?.code === 'ER_DUP_ENTRY') {
+      return res.status(400).json({ error: 'Mã học sinh bị trùng trong đợt thu này.' });
+    }
+    console.error('[API] Error updating student:', err);
+    res.status(500).json({ error: err.message || 'Lỗi server khi cập nhật học sinh' });
+  }
 });
 
 app.delete('/api/collections/:id/students/:studentId', async (req, res) => {

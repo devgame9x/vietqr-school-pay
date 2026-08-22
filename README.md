@@ -51,6 +51,26 @@ Mở trình duyệt truy cập:
 - Giao diện Quản trị: `http://localhost:3000`
 - Giao diện Phụ huynh (Demo): `http://localhost:3000/pay/8H3K92`
 
+### 3. Chạy dev bằng Docker (kèm MySQL)
+
+```bash
+# Khởi động MySQL + app (tsx watch, tự restart khi sửa code) + Adminer
+docker compose -f docker-compose.dev.yml up -d
+
+# Xem log app
+docker compose -f docker-compose.dev.yml logs -f app
+
+# Chạy migration khi có file migration mới
+docker compose -f docker-compose.dev.yml exec app npm run migrate
+
+# Dọn dẹp hẳn (kèm xóa data MySQL dev)
+docker compose -f docker-compose.dev.yml down -v
+```
+
+- App: `http://localhost:3000` (HMR cho frontend, tự restart cho backend).
+- Adminer (UI quản lý DB): `http://localhost:8080` (server: `mysql`, user/password như trong `.env`).
+- Data MySQL dev nằm trong volume `mysql_data_dev`, tách riêng khỏi volume của bản production.
+
 ---
 
 ## 🌐 HƯỚNG DẪN DEPLOY LÊN PRODUCTION

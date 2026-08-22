@@ -1,0 +1,73 @@
+# Docker Compose cho môi trường phát triển (dev).
+# Cách chạy: docker compose -f docker-compose.dev.yml up
+# App chạy bằng tsx watch (tự restart khi sửa code) + Vite HMR cho frontend.
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: vietqr_schoolpay_mysql_dev
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-rootpassword}
+      MYSQL_DATABASE: ${DB_NAME:-vietqr_schoolpay}
+      MYSQL_USER: ${DB_USER:-vietqr}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-vietqr_password}
+    ports:
+      - "${DB_PORT:-3306}:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u${DB_USER:-vietqr}", "-p${DB_PASSWORD:-vietqr_password}"]
+      interval: 5s
+      timeout: 10s
+      retries: 10
+
+  app:
+    image: node:22-slim
+    container_name: vietqr_schoolpay_app_dev
+    restart: unless-stopped
+    working_dir: /app
+    depends_on:
+      mysql:
+        condition: service_healthy
+    command: sh -c "npm install && npx tsx watch server.ts"
+    environment:
+      NODE_ENV: development
+      PORT: 3000
+      # Env ở đây ưu tiên hơn giá trị trong file .env (dotenv không override),
+      # nên DB_HOST=mysql luôn trỏ đến container MySQL.
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_USER: ${DB_USER:-vietqr}
+      DB_PASSWORD: ${DB_PASSWORD:-vietqr_password}
+      DB_NAME: ${DB_NAME:-vietqr_schoolpay}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      VITE_ADMIN_PASSWORD: ${VITE_ADMIN_PASSWORD:-}
+      APP_URL: ${APP_URL:-http://localhost:3000}
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    volumes:
+      - .:/app
+      # Volume riêng cho node_modules để không ghi đè node_modules của host
+      # và cache dependency giữa các lần restart.
+      - app_node_modules:/app/node_modules
+
+  # UI quản lý database (tuỳ chọn, xoá service này nếu không cần).
+  adminer:
+    image: adminer:latest
+    container_name: vietqr_schoolpay_adminer_dev
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      ADMINER_DEFAULT_SERVER: mysql
+    ports:
+      - "${ADMINER_PORT:-8080}:8080"
+
+volumes:
+  mysql_data:
+    driver: local
+  app_node_modules:
+    driver: local

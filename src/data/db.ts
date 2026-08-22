@@ -302,6 +302,11 @@ export async function deleteStudent(id: string, collectionId: string): Promise<n
 export async function updateStudent(id: string, patch: Partial<Student>): Promise<void> {
   const fields: string[] = [];
   const values: any[] = [];
+  if (patch.student_name !== undefined) { fields.push('student_name=?'); values.push(patch.student_name); }
+  if (patch.student_code !== undefined) { fields.push('student_code=?'); values.push(patch.student_code); }
+  if (patch.payment_code !== undefined) { fields.push('payment_code=?'); values.push(patch.payment_code); }
+  if (patch.amount !== undefined) { fields.push('amount=?'); values.push(patch.amount); }
+  if (patch.payment_content !== undefined) { fields.push('payment_content=?'); values.push(patch.payment_content); }
   if (patch.is_paid !== undefined) { fields.push('is_paid=?'); values.push(patch.is_paid ? 1 : 0); }
   if (patch.paid_at !== undefined) { fields.push('paid_at=?'); values.push(toMysqlDatetime(patch.paid_at) || null); }
   if (patch.reconciliation_status !== undefined) { fields.push('reconciliation_status=?'); values.push(patch.reconciliation_status); }

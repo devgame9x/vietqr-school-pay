@@ -15,6 +15,8 @@ import {
   Building2,
   CreditCard,
   User,
+  UserPlus,
+  Pencil,
   AlertTriangle,
   Lock,
   Unlock,
@@ -27,6 +29,9 @@ import { formatVND } from '../utils/vietqr';
 import { PublicQrModal } from './PublicQrModal';
 import { StudentQrModal } from './StudentQrModal';
 import { ReconciliationModal } from './ReconciliationModal';
+import { AddStudentsModal } from './AddStudentsModal';
+import { EditStudentModal } from './EditStudentModal';
+import { RecordPaymentModal } from './RecordPaymentModal';
 
 interface Props {
   collectionId: string;
@@ -56,6 +61,9 @@ export const CollectionDetailView: React.FC<Props> = ({
   const [selectedStudentForQr, setSelectedStudentForQr] = useState<Student | null>(null);
   const [isRegeneratingToken, setIsRegeneratingToken] = useState(false);
   const [isReconciliationModalOpen, setIsReconciliationModalOpen] = useState(initialOpenReconcile);
+  const [isAddStudentsOpen, setIsAddStudentsOpen] = useState(false);
+  const [editingStudent, setEditingStudent] = useState<Student | null>(null);
+  const [recordingStudent, setRecordingStudent] = useState<Student | null>(null);
 
   const fetchCollectionDetails = useCallback(async () => {
     try {
@@ -124,25 +132,6 @@ export const CollectionDetailView: React.FC<Props> = ({
       setActionError('Không thể tạo mã link mới. Lỗi mạng.');
     } finally {
       setIsRegeneratingToken(false);
-    }
-  };
-
-  const handleToggleStudentPaid = async (studentId: string, currentStatus?: boolean) => {
-    if (!collection) return;
-    try {
-      const res = await fetch(`/api/collections/${collection.id}/students/${studentId}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ is_paid: !currentStatus }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        setStudents(prev =>
-          prev.map(s => (s.id === studentId ? { ...s, is_paid: !currentStatus } : s))
-        );
-      }
-    } catch (err) {
-      console.error(err);
     }
   };
 
@@ -559,6 +548,15 @@ export const CollectionDetailView: React.FC<Props> = ({
             </div>
 
             <button
+              onClick={() => setIsAddStudentsOpen(true)}
+              className="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              title="Thêm học sinh vào đợt thu này (mã học sinh chỉ cần unique trong đợt thu)"
+            >
+              <UserPlus className="w-3.5 h-3.5" />
+              THÊM HỌC SINH
+            </button>
+
+            <button
               onClick={handleExportExcel}
               className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
               title="Xuất file Excel tổng kết 6 cột sau đối soát"
@@ -583,7 +581,7 @@ export const CollectionDetailView: React.FC<Props> = ({
                 <th className="p-3">NỘI DUNG CHUYỂN KHOẢN</th>
                 <th className="p-3 text-center">VIETQR LINK</th>
                 <th className="p-3 text-center">TRẠNG THÁI ĐỐI SOÁT</th>
-                <th className="p-3 text-center w-16">THAO TÁC</th>
+                <th className="p-3 text-center w-32">THAO TÁC</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-slate-800">
@@ -597,6 +595,11 @@ export const CollectionDetailView: React.FC<Props> = ({
                 filteredStudents.map((s, idx) => {
                   const status = s.reconciliation_status || (s.is_paid ? 'DA_NOP_DU' : 'CHUA_NOP');
                   const paid = s.paid_amount !== undefined ? s.paid_amount : (s.is_paid ? s.amount : 0);
+                  // Chỉ học sinh CHƯA NỘP (không đã nộp đủ/thiếu/thừa) mới được sửa thông tin
+                  const canEdit =
+                    (!s.reconciliation_status || s.reconciliation_status === 'CHUA_NOP') &&
+                    !s.is_paid &&
+                    !(Number(s.paid_amount || 0) > 0);
 
                   return (
                     <tr key={s.id} className="hover:bg-indigo-50/30 transition-colors">
@@ -636,7 +639,7 @@ export const CollectionDetailView: React.FC<Props> = ({
                       </td>
                       <td className="p-3 text-center">
                         <button
-                          onClick={() => handleToggleStudentPaid(s.id, s.is_paid)}
+                          onClick={() => setRecordingStudent(s)}
                           className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold transition-all cursor-pointer ${
                             status === 'DA_NOP_DU'
                               ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
@@ -646,7 +649,7 @@ export const CollectionDetailView: React.FC<Props> = ({
                               ? 'bg-orange-100 text-orange-900 hover:bg-orange-200'
                               : 'bg-rose-100 text-rose-800 hover:bg-rose-200'
                           }`}
-                          title="Bấm để chuyển đổi trạng thái"
+                          title="Bấm để ghi nhận số tiền đã nộp"
                         >
                           {status === 'DA_NOP_DU' && <CheckCircle2 className="w-3 h-3 text-emerald-600" />}
                           {status === 'NOP_THIEU' && <AlertTriangle className="w-3 h-3 text-amber-600" />}
@@ -655,21 +658,42 @@ export const CollectionDetailView: React.FC<Props> = ({
                           {status === 'DA_NOP_DU'
                             ? 'Đã nộp đủ'
                             : status === 'NOP_THIEU'
-                            ? 'Nộp thiếu'
+                            ? `Nộp thiếu ${formatVND(s.missing_amount || 0)}`
                             : status === 'NOP_THUA'
-                            ? 'Nộp thừa'
+                            ? `Nộp thừa ${formatVND(s.overpaid_amount || 0)}`
                             : 'Chưa nộp'}
                         </button>
                       </td>
                       <td className="p-3 text-center">
-                        <button
-                          onClick={() => handleDeleteStudent(s.id)}
-                          className="inline-flex items-center gap-1 text-slate-500 hover:text-rose-600 px-2 py-1 rounded-lg hover:bg-rose-50 transition-colors text-xs font-semibold cursor-pointer"
-                          title="Xóa học sinh này"
-                        >
-                          <Trash2 className="w-3.5 h-3.5 text-rose-500" />
-                          <span>Xóa</span>
-                        </button>
+                        <div className="flex items-center justify-center gap-1">
+                          {canEdit ? (
+                            <button
+                              onClick={() => setEditingStudent(s)}
+                              className="inline-flex items-center gap-1 text-indigo-600 hover:text-indigo-800 px-2 py-1 rounded-lg hover:bg-indigo-50 transition-colors text-xs font-semibold cursor-pointer"
+                              title="Sửa thông tin học sinh (chỉ cho học sinh chưa nộp)"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                              <span>Sửa</span>
+                            </button>
+                          ) : (
+                            <button
+                              disabled
+                              className="inline-flex items-center gap-1 text-slate-300 px-2 py-1 rounded-lg text-xs font-semibold cursor-not-allowed"
+                              title="Học sinh đã nộp tiền nên không được sửa thông tin"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                              <span>Sửa</span>
+                            </button>
+                          )}
+                          <button
+                            onClick={() => handleDeleteStudent(s.id)}
+                            className="inline-flex items-center gap-1 text-slate-500 hover:text-rose-600 px-2 py-1 rounded-lg hover:bg-rose-50 transition-colors text-xs font-semibold cursor-pointer"
+                            title="Xóa học sinh này"
+                          >
+                            <Trash2 className="w-3.5 h-3.5 text-rose-500" />
+                            <span>Xóa</span>
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -702,6 +726,31 @@ export const CollectionDetailView: React.FC<Props> = ({
           onReconciliationCompleted={() => fetchCollectionDetails()}
         />
       )}
+
+      <AddStudentsModal
+        collection={collection}
+        existingStudents={students}
+        isOpen={isAddStudentsOpen}
+        onClose={() => setIsAddStudentsOpen(false)}
+        onAdded={() => fetchCollectionDetails()}
+      />
+
+      <EditStudentModal
+        collection={collection}
+        student={editingStudent}
+        isOpen={!!editingStudent}
+        onClose={() => setEditingStudent(null)}
+        onSaved={() => fetchCollectionDetails()}
+      />
+
+      <RecordPaymentModal
+        student={recordingStudent}
+        isOpen={!!recordingStudent}
+        onClose={() => setRecordingStudent(null)}
+        onSaved={(updated) =>
+          setStudents(prev => prev.map(s => (s.id === updated.id ? { ...s, ...updated } : s)))
+        }
+      />
     </div>
   );
 };
