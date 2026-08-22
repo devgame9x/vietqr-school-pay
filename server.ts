@@ -2,7 +2,9 @@ import express from 'express';
 import path from 'path';
 import rateLimit from 'express-rate-limit';
 import multer from 'multer';
+import cookieParser from 'cookie-parser';
 import { createServer as createViteServer } from 'vite';
+import { authRouter, requireAdmin } from './src/auth';
 import { VIETNAMESE_BANKS, findBank } from './src/data/banks';
 import {
   initializeDatabase,
@@ -37,8 +39,25 @@ import { generateTransferContent, generateVietQrQuickLink, generatePublicToken }
 const PORT = Number(process.env.PORT) || 3000;
 
 const app = express();
+// Sau reverse proxy (Fly.io/Nginx) để express-rate-limit thấy IP thật và cookie Secure hoạt động.
+app.set('trust proxy', 1);
 app.use(express.json({ limit: '20mb' }));
 app.use(express.urlencoded({ extended: true, limit: '20mb' }));
+app.use(cookieParser());
+
+// ==========================================
+// AUTH — Đăng nhập Google + bảo vệ API quản trị
+// ==========================================
+app.use('/api/auth', authRouter);
+
+// Mọi /api/* ngoài health / public / auth đều phải đăng nhập quản trị
+// (bao gồm cả route thêm sau này).
+app.use('/api', (req, res, next) => {
+  if (req.path === '/health' || req.path.startsWith('/public/') || req.path.startsWith('/auth/')) {
+    return next();
+  }
+  return requireAdmin(req, res, next);
+});
 
 // ==========================================
 // API ROUTES
@@ -1522,6 +1541,40 @@ app.post('/api/public/lookup', publicLimiter, async (req, res) => {
       payment_content: student.payment_content,
       vietqr_link: student.vietqr_link,
     },
+  });
+});
+
+// Danh sách trạng thái đóng tiền của CẢ ĐỢT THU cho phụ huynh — CHỈ ĐỌC,
+// không kèm thông tin thanh toán (QR/STK) và vẫn xem được khi đợt thu đã đóng.
+app.get('/api/public/status/:token', publicLimiter, async (req, res) => {
+  const { token } = req.params;
+  if (!token) return res.status(400).json({ error: 'Thiếu mã đợt thu' });
+  const collection = await getCollectionByPublicToken(String(token).trim().toUpperCase());
+  if (!collection) {
+    return res.status(404).json({
+      success: false, error: 'COLLECTION_NOT_FOUND',
+      message: 'Đợt thu không tồn tại hoặc link truy cập đã hết hiệu lực.',
+    });
+  }
+  const students = await getStudentsByCollection(collection.id);
+  res.json({
+    success: true,
+    collection: {
+      name: collection.name,
+      code: collection.code,
+      status: collection.status,
+      end_date: collection.end_date,
+    },
+    students: students.map((s: any) => ({
+      student_name: s.student_name,
+      student_code: s.student_code,
+      amount: Number(s.amount),
+      is_paid: !!s.is_paid,
+      paid_amount: Number(s.paid_amount || 0),
+      missing_amount: Number(s.missing_amount ?? s.amount),
+      overpaid_amount: Number(s.overpaid_amount || 0),
+      reconciliation_status: s.reconciliation_status || (s.is_paid ? 'DA_NOP_DU' : 'CHUA_NOP'),
+    })),
   });
 });
 

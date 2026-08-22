@@ -178,11 +178,32 @@ export interface PublicStudentLookupResult {
   };
 }
 
+// Danh sách trạng thái đóng tiền của cả đợt thu (endpoint GET /api/public/status/:token — chỉ đọc)
+export interface PublicStatusStudent {
+  student_name: string;
+  student_code: string;
+  amount: number;
+  is_paid: boolean;
+  paid_amount: number;
+  missing_amount: number;
+  overpaid_amount: number;
+  reconciliation_status: 'DA_NOP_DU' | 'NOP_THIEU' | 'CHUA_NOP' | 'NOP_THUA';
+}
+
+export interface PublicStatusListResult {
+  collection: {
+    name: string;
+    code: string;
+    status: CollectionStatus;
+    end_date: string;
+  };
+  students: PublicStatusStudent[];
+}
+
 export interface AdminUser {
-  id: string;
   email: string;
-  name: string;
-  role: string;
+  display_name: string | null;
+  avatar_url: string | null;
 }
 
 export interface DashboardStats {

@@ -18,6 +18,9 @@
     "db:seed": "node src/data/run-seed-sql.js",
     "db:seed:generate": "node src/data/seed.js",
     "db:reset": "tsx src/data/migrate.ts reset",
+    "admin:add": "tsx src/data/admin-users.ts add",
+    "admin:remove": "tsx src/data/admin-users.ts remove",
+    "admin:list": "tsx src/data/admin-users.ts list",
     "db:wait-mysql": "node -e \"require('dotenv').config(); const m=require('mysql2/promise'); const h=process.env.DB_HOST||'localhost', p=+process.env.DB_PORT||3306; let r=0; const t=setInterval(async()=>{try{const c=await m.createConnection({host:h,port:p,user:process.env.DB_USER||'vietqr',password:process.env.DB_PASSWORD||'vietqr_password',database:process.env.DB_NAME||'vietqr_schoolpay'}); console.log('MySQL đã sẵn sàng tại '+h+':'+p); await c.end(); clearInterval(t);}catch(e){r++; if(r>30){console.log('Timeout sau 60s, MySQL chưa lên.'); process.exit(1);} process.stdout.write('.');}},2000);\""
   },
   "dependencies": {
@@ -25,9 +28,11 @@
     "@tailwindcss/vite": "^4.1.14",
     "@types/multer": "^2.2.0",
     "@vitejs/plugin-react": "^5.0.4",
+    "cookie-parser": "^1.4.7",
     "dotenv": "^17.2.3",
     "express": "^4.21.2",
     "express-rate-limit": "^8.6.2",
+    "google-auth-library": "^11.0.2",
     "lucide-react": "^0.546.0",
     "motion": "^12.23.24",
     "multer": "^2.2.0",
@@ -38,6 +43,7 @@
     "xlsx": "^0.18.5"
   },
   "devDependencies": {
+    "@types/cookie-parser": "^1.4.10",
     "@types/express": "^4.17.21",
     "@types/node": "^22.14.0",
     "autoprefixer": "^10.4.21",

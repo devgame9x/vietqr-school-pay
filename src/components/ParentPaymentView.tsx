@@ -13,20 +13,51 @@ import {
   FileText,
   Download,
   School,
-  Lock
+  Lock,
+  Wallet,
+  Eye
 } from 'lucide-react';
 import { PublicCollectionInfo, PublicStudentLookupResult } from '../types';
 import { formatVND } from '../utils/vietqr';
 import { downloadImage } from '../utils/download';
+import { ParentStatusView } from './ParentStatusView';
 
 interface Props {
   token: string;
 }
 
+type ParentMode = 'pay' | 'status';
+
+const ModeTabs: React.FC<{ mode: ParentMode; onChange: (mode: ParentMode) => void }> = ({ mode, onChange }) => (
+  <div className="bg-white rounded-2xl p-1.5 border border-slate-200 shadow-xs mb-4 flex gap-1">
+    <button
+      onClick={() => onChange('pay')}
+      className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+        mode === 'pay' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100'
+      }`}
+    >
+      <Wallet className="w-4 h-4" />
+      Tra cứu &amp; Thanh toán
+    </button>
+    <button
+      onClick={() => onChange('status')}
+      className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+        mode === 'status' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100'
+      }`}
+    >
+      <Eye className="w-4 h-4" />
+      Trạng thái đóng tiền
+    </button>
+  </div>
+);
+
 export const ParentPaymentView: React.FC<Props> = ({ token }) => {
   const [collectionInfo, setCollectionInfo] = useState<PublicCollectionInfo | null>(null);
   const [loadingCollection, setLoadingCollection] = useState(true);
   const [collectionError, setCollectionError] = useState<string | null>(null);
+
+  // 'pay' = tra cứu & thanh toán (mặc định), 'status' = tra cứu trạng thái đóng tiền (chỉ xem)
+  const [mode, setMode] = useState<'pay' | 'status'>('pay');
 
   const [studentCodeInput, setStudentCodeInput] = useState('');
   const [lookupLoading, setLookupLoading] = useState(false);
@@ -166,22 +197,47 @@ export const ParentPaymentView: React.FC<Props> = ({ token }) => {
     );
   }
 
-  // Collection Closed State
-  if (collectionInfo.status === 'closed') {
+  // Collection Closed State — vẫn cho phép sang tab tra cứu trạng thái đóng tiền
+  if (collectionInfo.status === 'closed' && mode === 'pay') {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-        <div className="bg-white p-8 rounded-2xl shadow-sm border border-slate-200 text-center max-w-md w-full">
-          <div className="w-14 h-14 bg-rose-50 text-rose-600 rounded-2xl flex items-center justify-center mx-auto mb-4">
-            <Lock className="w-7 h-7" />
+      <div className="min-h-screen bg-gradient-to-b from-slate-100 via-slate-50 to-slate-100 text-slate-900 pb-12">
+        <header className="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-xs">
+          <div className="max-w-xl mx-auto px-4 py-3.5 flex items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-xs">
+                <School className="w-5 h-5" />
+              </div>
+              <div>
+                <h1 className="text-xs font-bold uppercase tracking-wider text-indigo-700">Cổng Thanh Toán Học Phí</h1>
+                <p className="text-[11px] text-slate-500 font-medium">Chuẩn thanh toán VietQR Napas247</p>
+              </div>
+            </div>
           </div>
-          <h2 className="text-lg font-bold text-slate-900 mb-1">{collectionInfo.name}</h2>
-          <span className="inline-block px-2.5 py-1 bg-rose-100 text-rose-800 text-xs font-medium rounded-full mb-3">
-            Đợt thu đã đóng
-          </span>
-          <p className="text-sm text-slate-600 mb-6 leading-relaxed">
-            Đợt thu này hiện đã kết thúc hoặc tạm ngưng nhận chuyển khoản. Vui lòng liên hệ nhà trường hoặc giáo viên chủ nhiệm nếu cần trợ giúp.
-          </p>
-        </div>
+        </header>
+
+        <main className="max-w-xl mx-auto px-4 pt-5">
+          <ModeTabs mode={mode} onChange={setMode} />
+
+          <div className="bg-white p-8 rounded-2xl shadow-sm border border-slate-200 text-center max-w-md w-full mx-auto">
+            <div className="w-14 h-14 bg-rose-50 text-rose-600 rounded-2xl flex items-center justify-center mx-auto mb-4">
+              <Lock className="w-7 h-7" />
+            </div>
+            <h2 className="text-lg font-bold text-slate-900 mb-1">{collectionInfo.name}</h2>
+            <span className="inline-block px-2.5 py-1 bg-rose-100 text-rose-800 text-xs font-medium rounded-full mb-3">
+              Đợt thu đã đóng
+            </span>
+            <p className="text-sm text-slate-600 mb-6 leading-relaxed">
+              Đợt thu này hiện đã kết thúc hoặc tạm ngưng nhận chuyển khoản. Vui lòng liên hệ nhà trường hoặc giáo viên chủ nhiệm nếu cần trợ giúp.
+            </p>
+            <button
+              onClick={() => setMode('status')}
+              className="w-full py-3 px-4 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl transition-colors flex items-center justify-center gap-1.5"
+            >
+              <Eye className="w-4 h-4" />
+              Xem trạng thái đóng tiền của học sinh
+            </button>
+          </div>
+        </main>
       </div>
     );
   }
@@ -204,6 +260,12 @@ export const ParentPaymentView: React.FC<Props> = ({ token }) => {
       </header>
 
       <main className="max-w-xl mx-auto px-4 pt-5">
+        <ModeTabs mode={mode} onChange={setMode} />
+
+        {mode === 'status' ? (
+          <ParentStatusView token={token} />
+        ) : (
+        <>
         {/* Collection Header Banner */}
         <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs mb-4">
           <div className="flex items-start justify-between gap-3 mb-2">
@@ -469,6 +531,8 @@ export const ParentPaymentView: React.FC<Props> = ({ token }) => {
               </button>
             </div>
           </div>
+        )}
+        </>
         )}
       </main>
     </div>

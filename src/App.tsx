@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { Collection, DashboardStats } from './types';
+import { AdminUser, Collection, DashboardStats } from './types';
 import { AdminLayout, AdminTab } from './components/AdminLayout';
+import { GoogleLoginScreen } from './components/GoogleLoginScreen';
 import { DashboardView } from './components/DashboardView';
 import { CollectionsView } from './components/CollectionsView';
 import { CollectionDetailView } from './components/CollectionDetailView';
@@ -11,35 +12,11 @@ import { PublicQrModal } from './components/PublicQrModal';
 import { ParentPaymentView } from './components/ParentPaymentView';
 import { ReconciliationModal } from './components/ReconciliationModal';
 
-const ADMIN_UNLOCK_STORAGE_KEY = 'vietqr-admin-unlocked';
-const configuredAdminPassword = import.meta.env.VITE_ADMIN_PASSWORD?.trim() ?? '';
-const requiresAdminPassword = configuredAdminPassword.length > 0;
-
-const getAdminUnlockMarker = (password: string) => {
-  let hash = 5381;
-  for (let i = 0; i < password.length; i += 1) {
-    hash = (hash * 33) ^ password.charCodeAt(i);
-  }
-  return `v1:${(hash >>> 0).toString(36)}`;
-};
-
-const isAdminSessionUnlocked = () => {
-  if (!requiresAdminPassword) {
-    return true;
-  }
-
-  return (
-    window.sessionStorage.getItem(ADMIN_UNLOCK_STORAGE_KEY) ===
-    getAdminUnlockMarker(configuredAdminPassword)
-  );
-};
-
 export default function App() {
   // Check if current URL path is a parent payment link (e.g. /pay/8H3K92)
   const [parentToken, setParentToken] = useState<string | null>(null);
-  const [isAdminUnlocked, setIsAdminUnlocked] = useState(() => isAdminSessionUnlocked());
-  const [adminPasswordInput, setAdminPasswordInput] = useState('');
-  const [adminPasswordError, setAdminPasswordError] = useState('');
+  const [adminUser, setAdminUser] = useState<AdminUser | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
 
   // Admin states
   const [currentTab, setCurrentTab] = useState<AdminTab>('dashboard');
@@ -72,16 +49,25 @@ export default function App() {
     return () => window.removeEventListener('popstate', handleUrlChange);
   }, []);
 
+  // Kiểm tra phiên đăng nhập quản trị (cookie httpOnly từ server)
   useEffect(() => {
-    setIsAdminUnlocked(isAdminSessionUnlocked());
-  }, []);
+    if (parentToken) return;
+
+    fetch('/api/auth/me')
+      .then(async (res) => {
+        if (res.ok) setAdminUser(await res.json());
+        else setAdminUser(null);
+      })
+      .catch(() => setAdminUser(null))
+      .finally(() => setAuthChecked(true));
+  }, [parentToken]);
 
   // Fetch initial data
   useEffect(() => {
-    if (!parentToken && isAdminUnlocked) {
+    if (!parentToken && adminUser) {
       fetchAdminData();
     }
-  }, [parentToken, isAdminUnlocked]);
+  }, [parentToken, adminUser]);
 
   const fetchAdminData = async () => {
     try {
@@ -90,6 +76,12 @@ export default function App() {
         fetch('/api/collections'),
         fetch('/api/stats'),
       ]);
+
+      // Phiên hết hạn / bị khóa giữa chừng -> quay về màn hình đăng nhập
+      if (colRes.status === 401 || statsRes.status === 401) {
+        setAdminUser(null);
+        return;
+      }
 
       if (colRes.ok) {
         const colData = await colRes.json();
@@ -105,6 +97,19 @@ export default function App() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleAdminLogin = (user: AdminUser) => {
+    setAdminUser(user);
+  };
+
+  const handleLogout = async () => {
+    try {
+      await fetch('/api/auth/logout', { method: 'POST' });
+    } catch {
+      // Vẫn đăng xuất phía giao diện dù request lỗi
+    }
+    setAdminUser(null);
   };
 
   const handleCreateSuccess = (newCollectionId: string) => {
@@ -133,26 +138,9 @@ export default function App() {
       collections.find((c) => c.status === 'active')?.public_token ||
       collections[0]?.public_token ||
       '8H3K92';
-    
+
     window.history.pushState({}, '', `/pay/${targetToken}`);
     setParentToken(targetToken);
-  };
-
-  const handleAdminUnlock = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-
-    if (adminPasswordInput === configuredAdminPassword) {
-      window.sessionStorage.setItem(
-        ADMIN_UNLOCK_STORAGE_KEY,
-        getAdminUnlockMarker(configuredAdminPassword),
-      );
-      setIsAdminUnlocked(true);
-      setAdminPasswordError('');
-      setAdminPasswordInput('');
-      return;
-    }
-
-    setAdminPasswordError('Sai mật khẩu.');
   };
 
   // If in Parent Mode (via URL /pay/:token)
@@ -162,60 +150,13 @@ export default function App() {
     );
   }
 
-  if (!isAdminUnlocked) {
-    return (
-      <div className="min-h-screen bg-slate-100 px-4 py-10">
-        <div className="mx-auto flex min-h-[calc(100vh-5rem)] max-w-md items-center">
-          <div className="w-full rounded-3xl border border-slate-200 bg-white p-8 shadow-xl shadow-slate-200/60 animate-fadeIn">
-            <div className="mb-6">
-              <p className="text-sm font-semibold uppercase tracking-[0.22em] text-slate-500">
-                Khu vực quản trị
-              </p>
-              <h1 className="mt-3 text-2xl font-black text-slate-900">
-                Nhập mật khẩu để vào trang quản trị
-              </h1>
-              <p className="mt-2 text-sm leading-6 text-slate-600">
-                Lớp khóa tạm thời này chỉ áp dụng cho giao diện admin. Các link thanh toán phụ huynh vẫn hoạt động bình thường.
-              </p>
-            </div>
+  // Chưa kiểm tra phiên xong -> tránh nhấp nháy màn hình đăng nhập
+  if (!authChecked) {
+    return <div className="min-h-screen bg-slate-100" />;
+  }
 
-            <form className="space-y-4" onSubmit={handleAdminUnlock}>
-              <label className="block">
-                <span className="mb-2 block text-sm font-semibold text-slate-700">Mật khẩu</span>
-                <input
-                  type="password"
-                  value={adminPasswordInput}
-                  onChange={(event) => {
-                    setAdminPasswordInput(event.target.value);
-                    if (adminPasswordError) {
-                      setAdminPasswordError('');
-                    }
-                  }}
-                  autoFocus
-                  className={`w-full rounded-2xl border bg-white px-4 py-3 text-slate-900 outline-none transition ${
-                    adminPasswordError
-                      ? 'border-red-300 ring-4 ring-red-100'
-                      : 'border-slate-200 focus:border-slate-400 focus:ring-4 focus:ring-slate-200'
-                  }`}
-                  placeholder="Nhập mật khẩu quản trị"
-                />
-              </label>
-
-              {adminPasswordError && (
-                <p className="text-sm font-medium text-red-600 animate-shake">{adminPasswordError}</p>
-              )}
-
-              <button
-                type="submit"
-                className="w-full rounded-2xl bg-slate-900 px-4 py-3 text-sm font-bold text-white transition hover:bg-slate-800"
-              >
-                Mở khóa
-              </button>
-            </form>
-          </div>
-        </div>
-      </div>
-    );
+  if (!adminUser) {
+    return <GoogleLoginScreen onSuccess={handleAdminLogin} />;
   }
 
   // Otherwise render Admin Interface
@@ -225,6 +166,8 @@ export default function App() {
       onTabChange={handleTabChange}
       onOpenCreate={() => setIsCreateOpen(true)}
       onSwitchToParentDemo={handleOpenParentDemo}
+      adminUser={adminUser}
+      onLogout={handleLogout}
     >
       {selectedCollectionId ? (
         <CollectionDetailView

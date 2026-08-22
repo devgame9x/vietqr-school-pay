@@ -8,9 +8,11 @@ import {
   School,
   ExternalLink,
   Download,
-  QrCode
+  QrCode,
+  LogOut
 } from 'lucide-react';
 import { downloadSampleExcelTemplate } from '../utils/excel';
+import { AdminUser } from '../types';
 
 export type AdminTab = 'dashboard' | 'collections' | 'students' | 'settings';
 
@@ -19,6 +21,8 @@ interface Props {
   onTabChange: (tab: AdminTab) => void;
   onOpenCreate: () => void;
   onSwitchToParentDemo: () => void;
+  adminUser: AdminUser | null;
+  onLogout: () => void;
   children: React.ReactNode;
 }
 
@@ -27,6 +31,8 @@ export const AdminLayout: React.FC<Props> = ({
   onTabChange,
   onOpenCreate,
   onSwitchToParentDemo,
+  adminUser,
+  onLogout,
   children,
 }) => {
   const navItems = [
@@ -103,6 +109,38 @@ export const AdminLayout: React.FC<Props> = ({
               <span>Thử trang Phụ huynh</span>
             </div>
             <ExternalLink className="w-3 h-3 text-slate-400" />
+          </button>
+
+          {/* Người dùng đang đăng nhập */}
+          {adminUser && (
+            <div className="flex items-center gap-2.5 px-3 py-2.5 bg-slate-800/60 rounded-xl">
+              {adminUser.avatar_url ? (
+                <img
+                  src={adminUser.avatar_url}
+                  alt={adminUser.email}
+                  referrerPolicy="no-referrer"
+                  className="w-8 h-8 rounded-full shrink-0"
+                />
+              ) : (
+                <div className="w-8 h-8 rounded-full bg-indigo-500 text-white flex items-center justify-center text-xs font-bold shrink-0">
+                  {(adminUser.display_name || adminUser.email).charAt(0).toUpperCase()}
+                </div>
+              )}
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-semibold text-white truncate">
+                  {adminUser.display_name || 'Quản trị viên'}
+                </p>
+                <p className="text-[11px] text-slate-400 truncate">{adminUser.email}</p>
+              </div>
+            </div>
+          )}
+
+          <button
+            onClick={onLogout}
+            className="w-full py-2 px-3 bg-slate-800/80 hover:bg-red-500/20 text-slate-300 hover:text-red-300 rounded-xl text-xs font-medium transition-colors flex items-center gap-2"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span>Đăng xuất</span>
           </button>
         </div>
       </aside>

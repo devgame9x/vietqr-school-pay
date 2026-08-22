@@ -43,7 +43,8 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:-vietqr_password}
       DB_NAME: ${DB_NAME:-vietqr_schoolpay}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      VITE_ADMIN_PASSWORD: ${VITE_ADMIN_PASSWORD:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      SESSION_SECRET: ${SESSION_SECRET:-}
       APP_URL: ${APP_URL:-http://localhost:3000}
     ports:
       - "${APP_PORT:-3000}:3000"
