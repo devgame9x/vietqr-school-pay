@@ -5,8 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
-    "build": "vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs",
+    "build": "vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs && esbuild src/data/migrate.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/migrate.cjs && esbuild src/data/admin-users.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/admin-users.cjs",
     "start": "node dist/server.cjs",
+    "migrate:prod": "node dist/migrate.cjs",
+    "admin:prod": "node dist/admin-users.cjs",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "migrate": "tsx src/data/migrate.ts",

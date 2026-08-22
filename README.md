@@ -75,7 +75,39 @@ docker compose -f docker-compose.dev.yml down -v
 
 ## 🌐 HƯỚNG DẪN DEPLOY LÊN PRODUCTION
 
-### Cách 1: Deploy lên Vercel / Render / Railway / Cloud Run
+### Cách 1: Chạy bằng Docker Compose (kèm MySQL)
+
+```bash
+# Tạo file .env từ mẫu rồi điền giá trị thật
+cp .env.example .env
+
+# Build image + khởi động MySQL và app
+docker compose up -d --build
+```
+
+**Migration chạy tự động**: mỗi lần container app start, lệnh `node dist/migrate.cjs up`
+chạy trước khi mở server — chỉ apply các migration pending (idempotent, an toàn chạy lại).
+Nếu MySQL chưa sẵn sàng, container exit và tự restart cho tới khi migrate thành công.
+
+Chạy migration thủ công (kiểm tra / can thiệp mà không cần vào container):
+
+```bash
+docker compose run --rm app node dist/migrate.cjs status   # xem migration nào đã apply / pending
+docker compose run --rm app node dist/migrate.cjs up       # apply migration pending
+```
+
+Quản lý email admin trên server production:
+
+```bash
+docker compose run --rm app node dist/admin-users.cjs add ten@gmail.com
+docker compose run --rm app node dist/admin-users.cjs list
+```
+
+> Lưu ý: KHÔNG chạy migrate lúc `docker build` — lúc build chưa có MySQL để kết nối.
+> Migration phải chạy lúc deploy/start khi network tới DB đã sẵn sàng.
+
+### Cách 2: Deploy lên Vercel / Render / Railway / Cloud Run (DB ngoài)
+
 1. Build ứng dụng:
 ```bash
 npm run build
@@ -83,6 +115,10 @@ npm run build
 2. Khởi chạy server production:
 ```bash
 npm start
+```
+3. Chạy migration với DB production (cần biến môi trường DB_* đã set):
+```bash
+npm run migrate:prod up        # = node dist/migrate.cjs up
 ```
 
 ### Biến môi trường (`.env`)
