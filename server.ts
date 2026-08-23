@@ -54,7 +54,12 @@ app.use('/api/auth', authRouter);
 // Mọi /api/* ngoài health / public / auth đều phải đăng nhập quản trị
 // (bao gồm cả route thêm sau này).
 app.use('/api', (req, res, next) => {
-  if (req.path === '/health' || req.path.startsWith('/public/') || req.path.startsWith('/auth/')) {
+  if (
+    req.path === '/health' ||
+    req.path === '/qr-image' ||
+    req.path.startsWith('/public/') ||
+    req.path.startsWith('/auth/')
+  ) {
     return next();
   }
   return requireAdmin(req, res, next);
