@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { X, Copy, Check, Download, QrCode } from 'lucide-react';
 import { Student, Collection } from '../types';
 import { formatVND } from '../utils/vietqr';
@@ -35,7 +36,7 @@ export const StudentQrModal: React.FC<Props> = ({ student, collection, isOpen, o
     }
   };
 
-  return (
+  const modal = (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fadeIn">
       <div className="bg-white rounded-2xl shadow-2xl max-w-sm w-full overflow-hidden border border-slate-200">
         {/* Header */}
@@ -121,4 +122,8 @@ export const StudentQrModal: React.FC<Props> = ({ student, collection, isOpen, o
       </div>
     </div>
   );
+
+  if (typeof document === 'undefined') return modal;
+
+  return createPortal(modal, document.body);
 };
