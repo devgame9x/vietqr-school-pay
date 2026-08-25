@@ -571,13 +571,11 @@ app.get('/api/stats', async (req, res) => {
   let totalCollected = 0;
   for (const c of collections) {
     const colStudents = students.filter(s => s.collection_id === c.id);
-    const latestRec = await getLatestReconciliation(c.id);
-    if (latestRec) {
-      totalCollected += latestRec.total_collected;
-    } else {
-      const manualPaidSum = colStudents.filter(s => s.is_paid).reduce((sum, s) => sum + (s.amount || 0), 0);
-      totalCollected += manualPaidSum;
-    }
+    // Nguồn chân lý là bảng students; paid_amount 0 nhưng is_paid thì tính đủ amount
+    totalCollected += colStudents.reduce(
+      (sum, s) => sum + (Number(s.paid_amount) || (s.is_paid ? Number(s.amount) || 0 : 0)),
+      0
+    );
   }
   const totalMissing = Math.max(0, totalAmount - totalCollected);
 
@@ -596,16 +594,14 @@ app.get('/api/collections', async (req, res) => {
     const colStudents = students.filter(s => s.collection_id === c.id);
     const total_amount = colStudents.reduce((sum, s) => sum + (s.amount || 0), 0);
     const latestRec = await getLatestReconciliation(c.id);
-    let paid_count = 0, total_collected = 0, total_missing = total_amount;
-    if (latestRec) {
-      paid_count = latestRec.paid_full_count;
-      total_collected = latestRec.total_collected;
-      total_missing = latestRec.total_missing;
-    } else {
-      paid_count = colStudents.filter(s => s.is_paid).length;
-      total_collected = colStudents.filter(s => s.is_paid).reduce((sum, s) => sum + (s.amount || 0), 0);
-      total_missing = Math.max(0, total_amount - total_collected);
-    }
+    // Tổng hợp từ bảng students (nguồn chân lý, gồm cả GHT ghi nhận tay)
+    // thay vì snapshot total_collected của phiên đối soát có thể đã lỗi thời
+    const paidOf = (s: any) => Number(s.paid_amount) || (s.is_paid ? Number(s.amount) || 0 : 0);
+    const total_collected = colStudents.reduce((sum, s) => sum + paidOf(s), 0);
+    const paid_count = colStudents.filter(
+      (s: any) => s.is_paid || s.reconciliation_status === 'DA_NOP_DU' || s.reconciliation_status === 'NOP_THUA'
+    ).length;
+    const total_missing = Math.max(0, total_amount - total_collected);
     enriched.push({
       ...c,
       total_students: colStudents.length,
@@ -724,39 +720,30 @@ app.get('/api/collections/:id', async (req, res) => {
   if (!collection) return res.status(404).json({ error: 'Không tìm thấy đợt thu' });
 
   const students = await getStudentsByCollection(collection.id);
-  const total_amount = students.reduce((sum, s) => sum + (s.amount || 0), 0);
   const latestRec = await getLatestReconciliation(collection.id);
 
-  const enrichedStudents = students.map(s => {
-    if (latestRec && latestRec.items) {
-      const item = latestRec.items.find(i => i.student.id === s.id);
-      if (item) {
-        return {
-          ...s,
-          reconciliation_status: item.status,
-          paid_amount: item.paid_amount,
-          missing_amount: item.missing_amount,
-          overpaid_amount: item.overpaid_amount,
-          matched_transactions: item.matched_transactions,
-          is_paid: item.status === 'DA_NOP_DU' || item.status === 'NOP_THUA',
-        };
-      }
-    }
-    return s;
-  });
+  // Bảng students là nguồn chân lý cho paid_amount/trạng thái: cả đối soát
+  // lẫn ghi nhận thủ công đều cập nhật vào đây. Snapshot items của phiên đối
+  // soát cũ có thể lỗi thời (vd: GHT ghi nhận tiền sau khi đối soát).
+  const total_amount = students.reduce((sum, s) => sum + (s.amount || 0), 0);
+  const paidOf = (s: any) => Number(s.paid_amount) || (s.is_paid ? Number(s.amount) || 0 : 0);
+  const total_collected = students.reduce((sum: number, s: any) => sum + paidOf(s), 0);
+  const paid_students = students.filter(
+    (s: any) => s.is_paid || s.reconciliation_status === 'DA_NOP_DU' || s.reconciliation_status === 'NOP_THUA'
+  ).length;
 
   res.json({
     collection: {
       ...collection,
       total_students: students.length,
       total_amount,
-      paid_students: latestRec ? latestRec.paid_full_count : students.filter(s => s.is_paid).length,
-      total_collected: latestRec ? latestRec.total_collected : students.filter(s => s.is_paid).reduce((sum, s) => sum + (s.amount || 0), 0),
-      total_missing: latestRec ? latestRec.total_missing : total_amount - students.filter(s => s.is_paid).reduce((sum, s) => sum + (s.amount || 0), 0),
+      paid_students,
+      total_collected,
+      total_missing: Math.max(0, total_amount - total_collected),
       last_reconciliation_id: latestRec?.id,
       last_reconciliation_date: latestRec?.uploaded_at,
     },
-    students: enrichedStudents,
+    students,
     latest_reconciliation: latestRec || null,
   });
 });
